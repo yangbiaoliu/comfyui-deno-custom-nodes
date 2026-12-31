@@ -4,10 +4,10 @@ Public, user-facing release notes for Deno Custom Nodes.
 
 This file intentionally stays short. Detailed engineering notes belong in private/local handoff notes, not the public changelog.
 
-## Unreleased
+## 0.7.135 - 2026-12-31
 
-- `(Deno) Local LLM Loader`: added **Strata** to **Provider** (next to Ollama and LM Studio). Choosing Strata shows a **Strata Model** picker populated from saved Strata runtime profiles and refreshes it automatically. Unloaded models start through `strata runtime start` and inference goes straight to the runtime server's OpenAI-compatible `/v1/chat/completions` endpoint with its own `api_key`, avoiding Strata desktop's window-token guard on `/api/native`. **Stop LLM**, **Unload LLM**, **Model After Run** (`Unload after run` via `strata runtime stop`) and **Thinking** (`reasoning_effort`) are supported. Set `DENO_LOCAL_LLM_STRATA_CONTROL_DIR` if Strata Control is not under `F:\Strata\desktop\control`.
-- Strata reuses the LM Studio model widget, so existing saved workflows and serialized widget order are unchanged.
+- `(Deno) Local LLM Loader`: added **Strata** to **Provider** (next to Ollama and LM Studio). Choosing Strata shows a **Strata Model** picker listing models from saved Strata runtime profiles, refreshes it automatically on selection or via **Refresh Models**, and remembers the last model chosen for LM Studio and Strata separately. Unloaded models start through `strata runtime start` (with progress polling and cancel support) and inference streams from the runtime server's OpenAI-compatible `/v1/chat/completions` endpoint using the profile's `api_key`, avoiding Strata desktop's window-token guard on `/api/native`. **Stop LLM**, **Unload LLM** and **Model After Run** (`Unload after run` runs `strata runtime stop`) control the runtime instance, and **Thinking** maps to `reasoning_effort`. Set `DENO_LOCAL_LLM_STRATA_CONTROL_DIR` if Strata Control is not under `F:\Strata\desktop\control`.
+- Strata reuses the LM Studio model widget, so saved workflows and serialized widget order are unchanged.
 
 ## 0.7.134 - 2026-12-02
 
