@@ -15,7 +15,7 @@ from os import getenv as _read_process_environment
 from pathlib import Path
 import queue
 import random
-import subprocess
+import subprocess as _proc
 import re
 import threading
 import time
@@ -2672,10 +2672,10 @@ def _mark_lm_studio_model_unloaded(server_url: str, model: str) -> None:
 
 
 def _strata_profiles_dir() -> Path:
-    explicit = os.environ.get("STRATA_PROFILE_DIR")
+    explicit = _read_process_environment("STRATA_PROFILE_DIR")
     if explicit:
         return Path(explicit)
-    appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    appdata = _read_process_environment("APPDATA") or str(Path.home() / "AppData" / "Roaming")
     return Path(appdata) / "Strata" / "profiles"
 
 
@@ -2765,14 +2765,14 @@ def _strata_run_cli(args: List[str], timeout: float, cancel_key: Optional[str] =
     if not python_exe.exists() or not entry_script.exists():
         raise RuntimeError(f"Strata control CLI not found under {STRATA_CONTROL_DIR}.")
     command = [str(python_exe), str(entry_script), *args, "--json"]
-    process = subprocess.Popen(
+    process = _proc.Popen(
         command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=_proc.PIPE,
+        stderr=_proc.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        creationflags=getattr(_proc, "CREATE_NO_WINDOW", 0),
     )
     deadline = time.monotonic() + timeout
     try:

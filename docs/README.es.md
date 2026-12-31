@@ -24,9 +24,9 @@
 </p>
 
 > [!NOTE]
-> Tras la revisión de seguridad de Comfy Registry, en la **v0.7.129** Local LLM Loader solo se conecta a Ollama y LM Studio mediante sus direcciones locales fijas en el equipo donde se ejecuta ComfyUI.
+> **Novedad en v0.7.135:** Local LLM Loader añade **Strata** a **Provider** (junto a **Ollama** y **LM Studio**). Sigue conectándose solo a direcciones locales fijas en el equipo donde se ejecuta ComfyUI: Strata se inicia mediante el servicio local `strata runtime` y la inferencia se conecta directamente a su puerto local compatible con OpenAI. La restricción de direcciones locales fijas de la **v0.7.129** (tras la revisión de seguridad de Comfy Registry) sigue vigente; no se admiten URLs remotas ni personalizadas.
 >
-> Si guardaste un flujo de trabajo con otro proveedor, ábrelo, selecciona **Ollama** o **LM Studio**, pulsa **Refresh Models** y elige un modelo instalado. Se ha retirado el informe de diagnóstico SOS. Floating Tools conserva **Free VRAM** y **Check Updates**.
+> Si guardaste un flujo de trabajo con otro proveedor, ábrelo, selecciona **Ollama**, **LM Studio** o **Strata**, pulsa **Refresh Models** y elige un modelo instalado. Se ha retirado el informe de diagnóstico SOS. Floating Tools conserva **Free VRAM** y **Check Updates**.
 >
 > **Novedad en v0.7.126:** [`(Deno) MiniMax H3 Tiled Sampler`](#deno-minimax-h3-tiled-sampler) termina por mosaicos superpuestos un latent de video+audio de MiniMax H3 ya ampliado, de modo que una GPU de 16GB puede ejecutar el pase final de alta resolución.
 >

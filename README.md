@@ -24,9 +24,9 @@
 </p>
 
 > [!NOTE]
-> **v0.7.129** limits Local LLM Loader to Ollama and LM Studio at their fixed local addresses on the computer running ComfyUI, following a Comfy Registry security review.
+> **New in v0.7.135:** Local LLM Loader adds **Strata** to **Provider** (next to **Ollama** and **LM Studio**). It still connects only to fixed local addresses on the computer running ComfyUI: Strata starts through the local `strata runtime` background service and inference goes directly to its local OpenAI-compatible port. The local-only fixed-address rule from **v0.7.129**, introduced after a Comfy Registry security review, remains in effect; remote or custom server URLs are not supported.
 >
-> If a saved workflow uses another provider, open the workflow, select **Ollama** or **LM Studio**, click **Refresh Models**, and choose an installed model. The SOS diagnostic report has been removed. Floating Tools still offers **Free VRAM** and **Check Updates**.
+> If a saved workflow uses another provider, open the workflow, select **Ollama**, **LM Studio** or **Strata**, click **Refresh Models**, and choose an installed model. The SOS diagnostic report has been removed. Floating Tools still offers **Free VRAM** and **Check Updates**.
 >
 > **New in v0.7.126:** [`(Deno) MiniMax H3 Tiled Sampler`](#deno-minimax-h3-tiled-sampler) finishes an upscaled MiniMax H3 video+audio latent in overlapping tiles, so a 16GB GPU can run the final high-resolution pass.
 >
@@ -553,7 +553,7 @@ Local LLM workflow helpers for calling models that are already running on your P
 
 Main features:
 
-- Run Ollama or LM Studio on the same computer as ComfyUI.
+- Run Ollama, LM Studio or Strata on the same computer as ComfyUI.
 - refresh provider-specific model lists from the node
 - stop a running local LLM request before unloading the model
 - connect prompt batches through one node run so the local model can stay loaded until the batch finishes
@@ -567,7 +567,7 @@ Main features:
 <details>
 <summary>Server addresses, API keys, and provider notes</summary>
 
-Ollama uses `127.0.0.1:11434` and LM Studio uses `127.0.0.1:1234`. For a workflow saved with another provider, choose one of these two, refresh the model list, and select an installed model.
+Ollama uses `127.0.0.1:11434`, LM Studio uses `127.0.0.1:1234`, and Strata runs via `strata runtime` (its direct inference endpoint uses the profile port, e.g. `127.0.0.1:18500`). Strata models come from saved runtime profiles; selecting an unloaded Strata model starts it automatically and waits for readiness. For a workflow saved with another provider, choose one of these three, refresh the model list, and select an installed model.
 
 - keeps one detected-model selector across repeated refreshes and provider changes, and removes known duplicate selectors from older frontend sessions while preserving the selected model
 - existing browser System Prompt presets can be imported once while the browser copy stays untouched as a backup
@@ -579,6 +579,7 @@ API authentication is read from the environment of the ComfyUI host:
 | --- | --- |
 | LM Studio | Optional `DENO_LOCAL_LLM_LM_STUDIO_API_KEY`; falls back to `DENO_LOCAL_LLM_API_KEY` when the dedicated key is unset |
 | Ollama | The common key is not sent |
+| Strata | Uses the `api_key` from the selected Strata profile run config automatically for its direct runtime endpoint |
 
 If LM Studio requires a key, set it on the ComfyUI host before starting ComfyUI. Restart ComfyUI after changing it.
 

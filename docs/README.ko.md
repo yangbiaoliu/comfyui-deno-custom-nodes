@@ -24,9 +24,9 @@
 </p>
 
 > [!NOTE]
-> **v0.7.129**에서는 Comfy Registry 보안 심사에 대응해 Local LLM Loader가 ComfyUI를 실행하는 PC의 고정 로컬 주소에서 Ollama와 LM Studio만 사용하도록 변경했습니다.
+> **v0.7.135 신규:** Local LLM Loader의 **Provider**에 **Strata**가 추가되었습니다(**Ollama**, **LM Studio**와 함께 제공). 여전히 ComfyUI를 실행하는 PC의 고정 로컬 주소에만 연결되며, Strata는 로컬 `strata runtime` 백그라운드 서비스로 시작되고 추론 요청은 해당 로컬 OpenAI 호환 포트로 직접 전송됩니다. Comfy Registry 보안 심사 후 도입된 **v0.7.129**의 고정 로컬 주소 제한은 계속 적용되며, 원격 또는 사용자 지정 서버 URL은 지원되지 않습니다.
 >
-> 다른 공급자로 저장한 워크플로는 직접 열어 **Ollama** 또는 **LM Studio**를 선택한 뒤 **Refresh Models**를 누르고 설치된 모델을 고르세요. SOS 진단 리포트는 폐지했습니다. Floating Tools에서는 **Free VRAM**과 **Check Updates**를 계속 사용할 수 있습니다.
+> 다른 공급자로 저장한 워크플로는 직접 열어 **Ollama**, **LM Studio** 또는 **Strata**를 선택한 뒤 **Refresh Models**를 누르고 설치된 모델을 고르세요. SOS 진단 리포트는 폐지했습니다. Floating Tools에서는 **Free VRAM**과 **Check Updates**를 계속 사용할 수 있습니다.
 >
 > **v0.7.126 신규:** [`(Deno) MiniMax H3 Tiled Sampler`](#deno-minimax-h3-tiled-sampler)는 확대한 MiniMax H3 영상+오디오 latent를 겹치는 조각으로 나눠 마무리하므로, 16GB GPU에서도 고해상도 마지막 패스를 돌릴 수 있습니다.
 >

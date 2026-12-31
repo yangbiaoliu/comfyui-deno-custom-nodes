@@ -24,9 +24,9 @@
 </p>
 
 > [!NOTE]
-> **v0.7.129** 根据 Comfy Registry 的安全审查调整了 Local LLM Loader。它现在只通过固定的本机地址连接到与 ComfyUI 运行在同一台计算机上的 Ollama 或 LM Studio。
+> **v0.7.135 新增：**Local LLM Loader 在 **Provider** 中新增 **Strata**（与 **Ollama**、**LM Studio** 并列）。它仍只连接与 ComfyUI 运行在同一台计算机上的固定本地地址：Strata 通过本机 `strata runtime` 后台服务启动，对话直接连到它的本地 OpenAI 兼容端口。**v0.7.129** 因 Comfy Registry 安全审查引入的本机固定地址限制继续生效，不支持远程或自定义服务器地址。
 >
-> 如果已保存的工作流使用其他服务，请打开工作流，选择 **Ollama** 或 **LM Studio**，点击 **Refresh Models**，然后选择已安装的模型。SOS 诊断报告已移除。Floating Tools 仍提供 **Free VRAM** 和 **Check Updates**。
+> 如果已保存的工作流使用其他服务，请打开工作流，选择 **Ollama**、**LM Studio** 或 **Strata**，点击 **Refresh Models**，然后选择已安装的模型。SOS 诊断报告已移除。Floating Tools 仍提供 **Free VRAM** 和 **Check Updates**。
 >
 > **v0.7.126 新增：**[`(Deno) MiniMax H3 Tiled Sampler`](#deno-minimax-h3-tiled-sampler) 以重叠分块的方式完成放大后的 MiniMax H3 视频+音频 latent，使 16GB GPU 也能运行最后的高分辨率阶段。
 >
@@ -553,7 +553,7 @@ Dynamic VRAM 会根据显存压力移动权重，可能有意保留部分 text e
 
 主要功能：
 
-- 在运行 ComfyUI 的同一台电脑上使用 Ollama 或 LM Studio。
+- 在运行 ComfyUI 的同一台电脑上使用 Ollama、LM Studio 或 Strata。
 - 在节点中刷新各 provider 专属的模型列表
 - 在卸载模型之前停止正在运行的本地 LLM 请求
 - 通过一次节点运行连接提示词批次，使本地模型在批次完成前保持加载
@@ -567,7 +567,7 @@ Dynamic VRAM 会根据显存压力移动权重，可能有意保留部分 text e
 <details>
 <summary>服务器地址、API 密钥与 provider 说明</summary>
 
-Ollama 使用 `127.0.0.1:11434`，LM Studio 使用 `127.0.0.1:1234`。如果旧工作流使用其他服务，请选择这两者之一，刷新模型列表，然后选择已安装的模型。
+Ollama 使用 `127.0.0.1:11434`，LM Studio 使用 `127.0.0.1:1234`，Strata 通过 `strata runtime` 后台服务运行（直连推理端口使用配置里的端口，例如 `127.0.0.1:18500`）。Strata 模型列表来自已保存的 runtime 配置；选中未加载的 Strata 模型时，节点会自动启动并等待就绪。如果旧工作流使用其他服务，请选择这三者之一，刷新模型列表，然后选择已安装的模型。
 
 - 在多次刷新和切换 provider 时只保留一个检测到的模型选择器，并移除旧前端会话留下的已知重复选择器，同时保留当前选择的模型
 - 浏览器中已有的 System Prompt 预设可一次性导入，浏览器中的副本保持不变作为备份
@@ -579,6 +579,7 @@ API 认证从 ComfyUI 主机的环境变量中读取：
 | --- | --- |
 | LM Studio | 可选 `DENO_LOCAL_LLM_LM_STUDIO_API_KEY`；未设置专用密钥时回退到 `DENO_LOCAL_LLM_API_KEY` |
 | Ollama | 不发送通用密钥 |
+| Strata | 直连 runtime 服务时自动使用所选 Strata 配置中的 `api_key` |
 
 如果 LM Studio 需要密钥，请在启动 ComfyUI 前在本机设置。更改密钥后请重启 ComfyUI。
 

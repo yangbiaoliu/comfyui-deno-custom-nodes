@@ -24,9 +24,9 @@
 </p>
 
 > [!NOTE]
-> Menanggapi tinjauan keamanan Comfy Registry, di **v0.7.129** Local LLM Loader hanya terhubung ke Ollama dan LM Studio melalui alamat lokal tetap masing-masing pada komputer yang menjalankan ComfyUI.
+> **Baru di v0.7.135:** Local LLM Loader menambahkan **Strata** ke **Provider** (di samping **Ollama** dan **LM Studio**). Node ini tetap hanya terhubung ke alamat lokal tetap pada komputer yang menjalankan ComfyUI: Strata dijalankan melalui layanan latar belakang `strata runtime` dan inferensi langsung menghubungi port lokal yang kompatibel dengan OpenAI. Pembatasan alamat lokal tetap dari **v0.7.129** (tinjauan keamanan Comfy Registry) tetap berlaku; URL server remote atau kustom tidak didukung.
 >
-> Jika workflow tersimpan memakai penyedia lain, buka workflow tersebut, pilih **Ollama** atau **LM Studio**, klik **Refresh Models**, lalu pilih model yang sudah terpasang. Laporan diagnostik SOS telah dihapus. **Free VRAM** dan **Check Updates** tetap tersedia di Floating Tools.
+> Jika workflow tersimpan memakai penyedia lain, buka workflow tersebut, pilih **Ollama**, **LM Studio** atau **Strata**, klik **Refresh Models**, lalu pilih model yang sudah terpasang. Laporan diagnostik SOS telah dihapus. **Free VRAM** dan **Check Updates** tetap tersedia di Floating Tools.
 >
 > **Baru di v0.7.126:** [`(Deno) MiniMax H3 Tiled Sampler`](#deno-minimax-h3-tiled-sampler) menyelesaikan latent video+audio MiniMax H3 yang sudah di-upscale dalam tile yang saling tumpang tindih, sehingga GPU 16GB dapat menjalankan pass akhir beresolusi tinggi.
 >

@@ -20,7 +20,7 @@ Existing node IDs, sockets, and saved `libretranslate_url` widget values remain 
 
 ## Local LLM connections
 
-The Local LLM Loader contacts Ollama at `127.0.0.1:11434` or LM Studio at `127.0.0.1:1234` on the ComfyUI host. If LM Studio requires authentication, configure its API key on that host. See the [Local LLM guide](../README.md#deno-local-llm-loader-and-deno-local-llm-reviewer) for setup and migration.
+The Local LLM Loader contacts Ollama at `127.0.0.1:11434`, LM Studio at `127.0.0.1:1234`, or Strata's local `strata runtime` inference endpoint (profile port, e.g. `127.0.0.1:18500`) on the ComfyUI host, and never a remote or custom server address. If LM Studio requires authentication, configure its API key on that host. For Strata, model loading and unloading go through `strata.py runtime start`/`stop`, inference authenticates with the selected profile run config's `api_key`, and no Strata desktop window token or remote endpoint is used. See the [Local LLM guide](../README.md#deno-local-llm-loader-and-deno-local-llm-reviewer) for setup and migration.
 
 From 0.7.130, the node sends live previews only to the browser that submitted the execution. **Save Result in Files** is off by default. Enable it before running if you want the final answer embedded in a new PNG or workflow file.
 
