@@ -4,6 +4,11 @@ Public, user-facing release notes for Deno Custom Nodes.
 
 This file intentionally stays short. Detailed engineering notes belong in private/local handoff notes, not the public changelog.
 
+## Unreleased
+
+- `(Deno) Local LLM Loader`: added **Strata** to **Provider** (next to Ollama and LM Studio). Choosing Strata shows a **Strata Model** picker populated from saved Strata runtime profiles and refreshes it automatically. Unloaded models start through `strata runtime start` and inference goes straight to the runtime server's OpenAI-compatible `/v1/chat/completions` endpoint with its own `api_key`, avoiding Strata desktop's window-token guard on `/api/native`. **Stop LLM**, **Unload LLM**, **Model After Run** (`Unload after run` via `strata runtime stop`) and **Thinking** (`reasoning_effort`) are supported. Set `DENO_LOCAL_LLM_STRATA_CONTROL_DIR` if Strata Control is not under `F:\Strata\desktop\control`.
+- Strata reuses the LM Studio model widget, so existing saved workflows and serialized widget order are unchanged.
+
 ## 0.7.134 - 2026-12-02
 
 - `(Deno) Multi Image Loader`, `(Deno) MiniMax H3 Multi Reference Image Loader` and `(Deno) Advanced Image Source Loader`: a card whose image is not in this PC's ComfyUI input folder (for example in a workflow saved on another PC) now says **Missing file** with the next step, **Re-add via Upload**, instead of showing a broken-image icon. Hover the card to see the file name. A TIFF image, which the browser cannot preview, shows **No preview**.

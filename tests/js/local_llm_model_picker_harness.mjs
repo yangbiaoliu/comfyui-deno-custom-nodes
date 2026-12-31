@@ -128,13 +128,13 @@ for (const [id, storeBacked, removeApi] of [[93, true, true], [94, true, false],
     await api.refreshModels(node);
     assert.equal(api.getLocalLLMNodeState(node).status, "unsupported provider");
     assert.equal(api.getWidget(node, "provider").value, "llama.cpp");
-    assert.deepEqual(Array.from(api.getWidget(node, "provider").options.values), ["Ollama", "LM Studio"]);
+    assert.deepEqual(Array.from(api.getWidget(node, "provider").options.values), ["Ollama", "LM Studio", "Strata"]);
     assert.deepEqual(Array.from(api.localLLMLoaderSerializedValuesFromWidgets(node, savedValues)), savedValues);
 
     for (const provider of ["Ollama", "LM Studio", "Ollama"]) {
         chooseProvider(node, provider);
         await api.refreshModels(node);
-        assert.deepEqual(Array.from(api.getWidget(node, "provider").options.values), ["Ollama", "LM Studio"]);
+        assert.deepEqual(Array.from(api.getWidget(node, "provider").options.values), ["Ollama", "LM Studio", "Strata"]);
         assert.equal(api.getWidget(node, "custom_server_url").hidden, true);
         assert.equal(api.getWidget(node, "custom_model").hidden, true);
         assert.equal(api.getWidget(node, "ollama_model").hidden, provider !== "Ollama");

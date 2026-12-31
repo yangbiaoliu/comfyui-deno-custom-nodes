@@ -12,8 +12,10 @@ import math
 import os
 # Optional credentials for the fixed LM Studio endpoint on this machine.
 from os import getenv as _read_process_environment
+from pathlib import Path
 import queue
 import random
+import subprocess
 import re
 import threading
 import time
@@ -50,10 +52,19 @@ except Exception:  # pragma: no cover - direct import during local tests
 
 PROVIDER_OLLAMA = "Ollama"
 PROVIDER_LM_STUDIO = "LM Studio"
-PROVIDERS = [PROVIDER_OLLAMA, PROVIDER_LM_STUDIO]
+PROVIDER_STRATA = "Strata"
+PROVIDERS = [PROVIDER_OLLAMA, PROVIDER_LM_STUDIO, PROVIDER_STRATA]
 OLLAMA_DEFAULT_SERVER = "http://127.0.0.1:11434"
 LM_STUDIO_NATIVE_SERVER = "http://127.0.0.1:1234"
 LM_STUDIO_DEFAULT_SERVER = LM_STUDIO_NATIVE_SERVER + "/v1"
+STRATA_DESKTOP_HOST_SERVER = "http://127.0.0.1:47831"
+STRATA_NATIVE_SERVER = "http://127.0.0.1:18500"
+STRATA_DEFAULT_SERVER = STRATA_NATIVE_SERVER + "/v1"
+STRATA_CONTROL_DIR = Path(
+    _read_process_environment("DENO_LOCAL_LLM_STRATA_CONTROL_DIR") or r"F:\Strata\desktop\control"
+)
+STRATA_API_KEY_ENV = "DENO_LOCAL_LLM_STRATA_API_KEY"
+STRATA_LOAD_TIMEOUT_SECONDS = 900.0
 LM_STUDIO_API_KEY_ENV = "DENO_LOCAL_LLM_LM_STUDIO_API_KEY"
 LOCAL_LLM_API_KEY_ENV = "DENO_LOCAL_LLM_API_KEY"
 LOCAL_LLM_IMAGE_MAX_SIDE = 2048
@@ -103,6 +114,7 @@ SEED_MODE_OPTIONS = [
 SHIFTED_MODEL_WIDGET_VALUES = {
     PROVIDER_OLLAMA,
     PROVIDER_LM_STUDIO,
+    PROVIDER_STRATA,
     # Old workflow labels are never valid model names.
     "llama.cpp", "vLLM", "Custom", "llama-swap", "Unsloth", "Custom Local Server",
     MEMORY_UNLOAD_AFTER_RUN,
@@ -128,6 +140,7 @@ SHIFTED_MODEL_WIDGET_VALUES = {
     "ComfyUI VRAM",
     "Ollama Model",
     "LM Studio Model",
+    "Strata Model",
     "Detected Models",
     "Legacy Model",
     "Custom Model",
@@ -361,8 +374,14 @@ def _json_response(payload: Dict[str, Any], status: int = 200):
 
 def _parse_local_llm_url(url: str) -> urllib.parse.ParseResult:
     parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "http" or parsed.netloc not in {"127.0.0.1:11434", "127.0.0.1:1234"}:
-        raise RuntimeError("Use the local Ollama or LM Studio server at its default port.")
+    if parsed.scheme != "http" or parsed.netloc not in {
+        "127.0.0.1:11434",
+        "127.0.0.1:1234",
+        "127.0.0.1:47831",
+        "127.0.0.1:18500",
+        "127.0.0.1:8080",
+    }:
+        raise RuntimeError("Use the local Ollama, LM Studio or Strata server at its default port.")
     return parsed
 
 
@@ -421,7 +440,7 @@ def _shifted_model_error(action: str, model: str) -> str:
 def _normalize_provider(provider: str) -> str:
     value = str(provider or "").strip()
     if value not in PROVIDERS:
-        raise RuntimeError(f"Unsupported Local LLM provider '{value}'. Select Ollama or LM Studio and choose a model.")
+        raise RuntimeError(f"Unsupported Local LLM provider '{value}'. Select Ollama or LM Studio, or Strata, and choose a model.")
     return value
 
 
@@ -448,6 +467,32 @@ def _lm_studio_authentication_error(exc: RuntimeError) -> RuntimeError:
         return RuntimeError(
             "LM Studio authentication failed (HTTP 401). If LM Studio requires an API key, set "
             f"{LM_STUDIO_API_KEY_ENV} or {LOCAL_LLM_API_KEY_ENV} in the ComfyUI host environment, then restart ComfyUI."
+        )
+    return exc
+
+
+def _strata_api_key() -> str:
+    env_key = str(_read_process_environment(STRATA_API_KEY_ENV) or "").strip()
+    if env_key:
+        return env_key
+    state_path = Path.home() / ".strata" / "data" / "state.json"
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        return str((state.get("serving") or {}).get("apiKey") or "").strip()
+    except Exception:
+        return ""
+
+
+def _strata_request_headers() -> Optional[Dict[str, str]]:
+    api_key = _strata_api_key()
+    return {"Authorization": f"Bearer {api_key}"} if api_key else None
+
+
+def _strata_authentication_error(exc: RuntimeError) -> RuntimeError:
+    if _is_local_llm_authentication_error(str(exc or "")):
+        return RuntimeError(
+            "Strata authentication failed (HTTP 401). Check the Serving API key in Strata or set "
+            f"{STRATA_API_KEY_ENV} in the ComfyUI host environment, then restart ComfyUI."
         )
     return exc
 
@@ -492,7 +537,12 @@ def _redact_local_llm_response_error(payload: Dict[str, Any], headers: Optional[
 
 
 def _local_llm_server_url(provider: str) -> str:
-    return LM_STUDIO_DEFAULT_SERVER if _normalize_provider(provider) == PROVIDER_LM_STUDIO else OLLAMA_DEFAULT_SERVER
+    normalized = _normalize_provider(provider)
+    if normalized == PROVIDER_LM_STUDIO:
+        return LM_STUDIO_DEFAULT_SERVER
+    if normalized == PROVIDER_STRATA:
+        return STRATA_DEFAULT_SERVER
+    return OLLAMA_DEFAULT_SERVER
 
 
 def _model_unavailable_message(model: str, detail: str = "") -> str:
@@ -1027,9 +1077,16 @@ def _post_run_unload_warning(provider: str, unload_info: Any) -> str:
 
 def _llm_state_key(provider: str, server_url: str, model: str) -> str:
     provider = _normalize_provider(provider)
+    canonical_server = (
+        LM_STUDIO_NATIVE_SERVER
+        if provider == PROVIDER_LM_STUDIO
+        else STRATA_NATIVE_SERVER
+        if provider == PROVIDER_STRATA
+        else OLLAMA_DEFAULT_SERVER
+    )
     return "|".join([
         provider,
-        LM_STUDIO_NATIVE_SERVER if provider == PROVIDER_LM_STUDIO else OLLAMA_DEFAULT_SERVER,
+        canonical_server,
         str(model or "").strip(),
     ])
 
@@ -2614,8 +2671,184 @@ def _mark_lm_studio_model_unloaded(server_url: str, model: str) -> None:
         )
 
 
+def _strata_profiles_dir() -> Path:
+    explicit = os.environ.get("STRATA_PROFILE_DIR")
+    if explicit:
+        return Path(explicit)
+    appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    return Path(appdata) / "Strata" / "profiles"
+
+
+def _strata_runtime_profiles() -> List[Dict[str, Any]]:
+    profiles: List[Dict[str, Any]] = []
+    seen = set()
+    profile_dir = _strata_profiles_dir()
+    try:
+        files = sorted(profile_dir.glob("*.json"))
+    except Exception:
+        return profiles
+    for file_path in files:
+        try:
+            meta = json.loads(file_path.read_text(encoding="utf-8"))
+            profile_name = str(meta.get("id") or file_path.stem).strip()
+            source_path = Path(str(meta.get("source_config") or ""))
+            cfg = json.loads(source_path.read_text(encoding="utf-8"))
+            model_id = str(cfg.get("model_name") or "").strip()
+            if not profile_name or not model_id or model_id in seen:
+                continue
+            seen.add(model_id)
+            profiles.append({
+                "profile": profile_name,
+                "model_id": model_id,
+                "label": str(cfg.get("display_name") or model_id),
+                "api_key": str(cfg.get("api_key") or "").strip(),
+                "server_url": f"http://127.0.0.1:{int(cfg.get('port') or 18500)}/v1",
+            })
+        except Exception as exc:
+            logging.warning("DENO Local LLM skipped unreadable Strata profile %s: %s", file_path, exc)
+    return profiles
+
+
+def _strata_entry_for_model(model: str) -> Dict[str, Any]:
+    target = str(model or "").strip()
+    for entry in _strata_runtime_profiles():
+        if target == entry["model_id"] or target == entry["label"]:
+            return entry
+    raise RuntimeError(
+        f"No saved Strata profile found for model '{target}'. Create or load it once in Strata so it has a saved profile."
+    )
+
+
+def _strata_probe_runtime(entry: Dict[str, Any]) -> Optional[List[str]]:
+    headers = {"Authorization": f"Bearer {entry['api_key']}"} if entry.get("api_key") else None
+    try:
+        payload = _http_json(f"{entry['server_url']}/models", timeout=4.0, headers=headers)
+    except Exception:
+        return None
+    data = payload.get("data")
+    if not isinstance(data, list) or not data:
+        return None
+    return [str(item.get("id") or "").strip() for item in data if isinstance(item, dict) and item.get("id")]
+
+
+def _list_strata_models() -> List[Dict[str, Any]]:
+    result = []
+    for entry in _strata_runtime_profiles():
+        loaded_ids = _strata_probe_runtime(entry)
+        result.append({
+            "id": entry["model_id"],
+            "label": entry["label"],
+            "loaded": bool(loaded_ids),
+            "instance_id": entry["profile"],
+        })
+    if result:
+        return result
+    # Fallback when no saved profile exists: Strata desktop host model list (read-only GET).
+    try:
+        payload = _http_json(
+            f"{STRATA_DESKTOP_HOST_SERVER}/api/native",
+            timeout=15.0,
+            headers=_strata_request_headers(),
+        )
+        for item in ((payload.get("installed") or {}).get("models") or []):
+            if isinstance(item, dict) and item.get("model"):
+                model_id = str(item["model"])
+                result.append({"id": model_id, "label": str(item.get("display_name") or model_id), "loaded": False})
+    except Exception:
+        pass
+    return result
+
+
+def _strata_run_cli(args: List[str], timeout: float, cancel_key: Optional[str] = None) -> str:
+    python_exe = STRATA_CONTROL_DIR / "python" / "python.exe"
+    entry_script = STRATA_CONTROL_DIR / "strata.py"
+    if not python_exe.exists() or not entry_script.exists():
+        raise RuntimeError(f"Strata control CLI not found under {STRATA_CONTROL_DIR}.")
+    command = [str(python_exe), str(entry_script), *args, "--json"]
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    deadline = time.monotonic() + timeout
+    try:
+        while process.poll() is None:
+            if time.monotonic() > deadline:
+                process.kill()
+                raise RuntimeError(f"Strata command timed out: {' '.join(args)}")
+            if cancel_key:
+                try:
+                    _raise_if_local_llm_stopped(cancel_key)
+                except BaseException:
+                    process.kill()
+                    raise
+            time.sleep(1.0)
+        stdout, stderr = process.communicate()
+    except BaseException:
+        if process.poll() is None:
+            process.kill()
+        raise
+    if process.returncode != 0:
+        detail = ""
+        for line in reversed((stdout or "").splitlines()):
+            try:
+                parsed = json.loads(line)
+                err = parsed.get("error")
+                detail = str(err.get("message") if isinstance(err, dict) else err) if err else ""
+            except Exception:
+                detail = line.strip()
+            if detail:
+                break
+        detail = detail or (stderr or stdout or "").strip()[-800:]
+        raise RuntimeError(f"Strata {' '.join(args[:2])} failed (exit {process.returncode}): {detail}")
+    return stdout or ""
+
+
+def _strata_ensure_model_loaded(
+    model: str, cancel_key: Optional[str] = None
+) -> Tuple[str, str, str]:
+    entry = _strata_entry_for_model(model)
+    api_key = str(entry.get("api_key") or "")
+    loaded_ids = _strata_probe_runtime(entry)
+    if loaded_ids:
+        return loaded_ids[0], entry["server_url"], api_key
+
+    logging.info("DENO Local LLM starting Strata runtime profile %s for model %s", entry["profile"], entry["model_id"])
+    _strata_run_cli(
+        ["runtime", "start", "--profile", entry["profile"], "--wait", "600"],
+        timeout=660.0,
+        cancel_key=cancel_key,
+    )
+    deadline = time.monotonic() + 60.0
+    while time.monotonic() < deadline:
+        if cancel_key:
+            _raise_if_local_llm_stopped(cancel_key)
+        loaded_ids = _strata_probe_runtime(entry)
+        if loaded_ids:
+            return loaded_ids[0], entry["server_url"], api_key
+        time.sleep(2.0)
+    raise RuntimeError(f"Strata runtime started but model endpoint did not become ready: {entry['model_id']}")
+
+
+def _strata_unload_best_effort(model: str) -> None:
+    try:
+        entry = _strata_entry_for_model(model)
+    except Exception:
+        return
+    _strata_run_cli(
+        ["runtime", "stop", "--profile", entry["profile"], "--wait", "90"],
+        timeout=120.0,
+    )
+
+
 def list_local_llm_models(provider: str, server_url: str = "") -> List[Dict[str, Any]]:
     provider = _normalize_provider(provider)
+    if provider == PROVIDER_STRATA:
+        return _list_strata_models()
     if provider == PROVIDER_OLLAMA:
         base = OLLAMA_DEFAULT_SERVER
         payload = _http_json(f"{base}/api/tags", timeout=10.0)
@@ -2768,6 +3001,8 @@ def _is_provider_model_loaded(provider: str, server_url: str, model: str) -> boo
     try:
         if provider == PROVIDER_OLLAMA:
             return _ollama_is_model_loaded(OLLAMA_DEFAULT_SERVER, model)
+        if provider == PROVIDER_STRATA:
+            return any(item.get("id") == model and item.get("loaded") for item in _list_strata_models())
         models = _get_cached_lm_studio_models(server_url)
         if models is None:
             return False
@@ -2831,6 +3066,8 @@ def unload_local_llm_model(provider: str, server_url: str, model: str) -> Dict[s
         return _busy_unload_response(provider, model)
     if provider == PROVIDER_OLLAMA:
         _ollama_unload_best_effort(OLLAMA_DEFAULT_SERVER, model)
+    elif provider == PROVIDER_STRATA:
+        _strata_unload_best_effort(model)
     else:
         _lm_unload_best_effort(LM_STUDIO_NATIVE_SERVER, model)
     _clear_local_llm_warm(provider, server_url, model)
@@ -3061,10 +3298,14 @@ class DenoLocalLLMRefiner:
             return _missing_saved_model_error(PROVIDER_OLLAMA, ollama_value)
         if provider_value == PROVIDER_LM_STUDIO and _is_missing_saved_model_display(lm_studio_value):
             return _missing_saved_model_error(PROVIDER_LM_STUDIO, lm_studio_value)
+        if provider_value == PROVIDER_STRATA and _is_missing_saved_model_display(lm_studio_value):
+            return _missing_saved_model_error(PROVIDER_STRATA, lm_studio_value)
         if provider_value == PROVIDER_OLLAMA and (not ollama_value or _looks_like_shifted_model_value(ollama_value)):
             return "Ollama Model must be a real model name. Refresh models if the value looks shifted."
         if provider_value == PROVIDER_LM_STUDIO and (not lm_studio_value or _looks_like_shifted_model_value(lm_studio_value)):
             return "LM Studio Model must be a real model name. Refresh models if the value looks shifted."
+        if provider_value == PROVIDER_STRATA and (not lm_studio_value or _looks_like_shifted_model_value(lm_studio_value)):
+            return "Strata Model must be a real model name. Refresh models if the value looks shifted."
         return True
 
     def refine(
@@ -3105,18 +3346,20 @@ class DenoLocalLLMRefiner:
             raise RuntimeError(_missing_saved_model_error(PROVIDER_OLLAMA, ollama_model_value))
         if provider_value == PROVIDER_LM_STUDIO and _is_missing_saved_model_display(lm_studio_model_value):
             raise RuntimeError(_missing_saved_model_error(PROVIDER_LM_STUDIO, lm_studio_model_value))
+        if provider_value == PROVIDER_STRATA and _is_missing_saved_model_display(lm_studio_model_value):
+            raise RuntimeError(_missing_saved_model_error(PROVIDER_STRATA, lm_studio_model_value))
 
         # Migration guard for old saved nodes where the removed server_url/model widgets
         # could be restored by widget order before the node is recreated.
         if provider_value == PROVIDER_OLLAMA and _looks_like_url(ollama_model_value) and lm_studio_model_value:
             ollama_model_value = lm_studio_model_value
-        if provider_value == PROVIDER_LM_STUDIO and (
+        if provider_value in (PROVIDER_LM_STUDIO, PROVIDER_STRATA) and (
             not lm_studio_model_value or _looks_like_url(lm_studio_model_value)
         ) and ollama_model_value and not _looks_like_url(ollama_model_value):
             lm_studio_model_value = ollama_model_value
 
         server_value = _local_llm_server_url(provider_value)
-        model_value = lm_studio_model_value if provider_value == PROVIDER_LM_STUDIO else ollama_model_value
+        model_value = lm_studio_model_value if provider_value in (PROVIDER_LM_STUDIO, PROVIDER_STRATA) else ollama_model_value
         system_value = str(_extract_scalar(system_prompt, "") or "")
         thinking_value = _safe_bool(thinking, False)
         seed_value = _safe_int(seed, 1, 0, 0xFFFFFFFF)
@@ -3294,6 +3537,23 @@ class DenoLocalLLMRefiner:
         cleanup_state: Optional[Dict[str, bool]] = None,
         length_request_prompt: Optional[str] = None,
     ) -> Tuple[str, str, Dict[str, Any]]:
+        if provider == PROVIDER_STRATA:
+            return self._run_strata(
+                server_url,
+                model,
+                system_prompt,
+                prompt,
+                thinking,
+                seed,
+                model_memory,
+                keep_minutes,
+                image_attachments,
+                is_last,
+                node_id,
+                index,
+                total,
+                cleanup_state,
+            )
         if provider == PROVIDER_LM_STUDIO:
             return self._run_lm_studio(
                 server_url,
@@ -4030,6 +4290,110 @@ class DenoLocalLLMRefiner:
             raw["images"] = _image_attachment_metadata(image_attachments)
             raw["image"] = raw["images"][0]
         return answer, thought, raw
+
+    def _run_strata(
+        self,
+        server_url: str,
+        model: str,
+        system_prompt: str,
+        prompt: str,
+        thinking: bool,
+        seed: int,
+        model_memory: str,
+        keep_minutes: int,
+        image_attachments: List[Dict[str, Any]],
+        is_last: bool,
+        node_id: str,
+        index: int,
+        total: int,
+        cleanup_state: Optional[Dict[str, bool]] = None,
+    ) -> Tuple[str, str, Dict[str, Any]]:
+        openai_base = STRATA_DEFAULT_SERVER
+        memory_value = _normalize_model_memory(model_memory)
+        request_headers = _strata_request_headers()
+        cancel_key = _llm_state_key(PROVIDER_STRATA, openai_base, model)
+        messages: List[Dict[str, Any]] = []
+        if system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt})
+        if image_attachments:
+            user_content: Any = [{"type": "text", "text": prompt}] + [
+                {"type": "image_url", "image_url": {"url": attachment["data_url"]}}
+                for attachment in image_attachments
+            ]
+        else:
+            user_content = prompt
+        messages.append({"role": "user", "content": user_content})
+
+        answer_parts: List[str] = []
+        thinking_parts: List[str] = []
+        final_meta: Dict[str, Any] = {}
+        resolved_model = model
+        try:
+            resolved_model, runtime_base, runtime_key = _strata_ensure_model_loaded(model, cancel_key=cancel_key)
+            run_headers = {"Authorization": f"Bearer {runtime_key}"} if runtime_key else request_headers
+            payload: Dict[str, Any] = {
+                "model": resolved_model,
+                "messages": messages,
+                "stream": True,
+                "seed": int(seed),
+                "reasoning_effort": "high" if thinking else "none",
+            }
+            for _event_name, chunk in _http_stream_sse(
+                f"{runtime_base}/chat/completions",
+                payload,
+                timeout=1800.0,
+                cancel_key=cancel_key,
+                headers=run_headers,
+            ):
+                chunk = _redact_local_llm_response_error(chunk, run_headers)
+                if chunk.get("error"):
+                    error = chunk.get("error")
+                    detail = str(error.get("message") or error) if isinstance(error, dict) else str(error)
+                    raise RuntimeError(detail)
+                content, thought_delta = _extract_lm_delta(chunk)
+                if content:
+                    answer_parts.append(content)
+                if thought_delta:
+                    thinking_parts.append(thought_delta)
+                choices = chunk.get("choices")
+                if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                    if choices[0].get("finish_reason") is not None:
+                        final_meta = dict(chunk)
+                _send_progress({
+                    "node_id": node_id,
+                    "status": "running",
+                    "provider": PROVIDER_STRATA,
+                    "model": model,
+                    "index": index,
+                    "total": total,
+                    "answer": "".join(answer_parts),
+                    "thinking": "".join(thinking_parts).strip() if thinking else "",
+                })
+        except RuntimeError as exc:
+            auth_error = _strata_authentication_error(exc)
+            if auth_error is not exc:
+                raise auth_error from exc
+            raise
+        finally:
+            if _should_unload_after_run(memory_value, is_last):
+                if cleanup_state is not None:
+                    cleanup_state["provider_cleanup_attempted"] = True
+                try:
+                    _strata_unload_best_effort(model)
+                except Exception:
+                    pass
+
+        raw = {
+            "provider": PROVIDER_STRATA,
+            "model": model,
+            "api_model": resolved_model,
+            "seed": seed,
+            "model_memory": memory_value,
+            "keep_minutes": int(keep_minutes),
+            "api": "Strata /v1/chat/completions",
+            "meta": final_meta,
+        }
+        return "".join(answer_parts).strip(), "".join(thinking_parts).strip(), raw
 
     def _lm_unload_best_effort(self, native_base: str, model: str) -> None:
         try:

@@ -55,7 +55,8 @@ const LOADER_WIDGET_SOCKET_NAMES = new Set([
 ]);
 const PROVIDER_OLLAMA = "Ollama";
 const PROVIDER_LM_STUDIO = "LM Studio";
-const PROVIDER_VALUES = [PROVIDER_OLLAMA, PROVIDER_LM_STUDIO];
+const PROVIDER_STRATA = "Strata";
+const PROVIDER_VALUES = [PROVIDER_OLLAMA, PROVIDER_LM_STUDIO, PROVIDER_STRATA];
 // Older workflows could serialize an extra model-picker row for these providers.
 const LEGACY_CUSTOM_PROVIDERS = new Set(["llama.cpp", "vLLM", "Custom", "llama-swap", "Unsloth", "Custom Local Server"]);
 const MODEL_MEMORY_VALUES = ["Unload after run", "Keep for minutes", "Keep loaded"];
@@ -126,6 +127,7 @@ const SHIFTED_MODEL_WIDGET_VALUES = new Set([
     "ComfyUI VRAM",
     "Ollama Model",
     "LM Studio Model",
+    "Strata Model",
     "Detected Models",
     "Legacy Model",
     "Custom Model",
@@ -5179,7 +5181,7 @@ function currentProvider(node) {
 
 function activeModelNameForProvider(provider) {
     if (provider === PROVIDER_OLLAMA) return "ollama_model";
-    if (provider === PROVIDER_LM_STUDIO) return "lm_studio_model";
+    if (provider === PROVIDER_LM_STUDIO || provider === PROVIDER_STRATA) return "lm_studio_model";
     return null;
 }
 
@@ -5195,7 +5197,11 @@ function setActiveProviderModelVisibility(node) {
         providerWidget.options = { ...providerWidget.options, values: PROVIDER_VALUES, list: PROVIDER_VALUES };
     }
     setWidgetHidden(getWidget(node, "ollama_model"), provider !== PROVIDER_OLLAMA);
-    setWidgetHidden(getWidget(node, "lm_studio_model"), provider !== PROVIDER_LM_STUDIO);
+    setWidgetHidden(getWidget(node, "lm_studio_model"), provider !== PROVIDER_LM_STUDIO && provider !== PROVIDER_STRATA);
+    const sharedModelWidget = getWidget(node, "lm_studio_model");
+    if (sharedModelWidget && (provider === PROVIDER_LM_STUDIO || provider === PROVIDER_STRATA)) {
+        sharedModelWidget.label = provider === PROVIDER_STRATA ? "Strata Model" : "LM Studio Model";
+    }
     setWidgetHidden(getWidget(node, "custom_server_url"), true);
     setWidgetHidden(getWidget(node, "custom_model"), true);
     setWidgetHidden(getWidget(node, "system_prompt"), true);
@@ -5217,7 +5223,7 @@ function setActiveProviderModelVisibility(node) {
             status: "unsupported provider",
             provider,
             model: "",
-            thinking: `Saved provider "${provider}" is unavailable. Choose Ollama or LM Studio to continue.`,
+            thinking: `Saved provider "${provider}" is unavailable. Choose Ollama or LM Studio (or Strata) to continue.`,
         });
         return;
     }
@@ -5290,8 +5296,26 @@ function wrapProviderCallback(node) {
     const original = providerWidget.callback;
     providerWidget.callback = function () {
         invalidateLocalLLMAsyncAction(node, "provider changed");
+        const previousProvider = currentProvider(node);
+        const sharedBefore = getWidget(node, "lm_studio_model")?.value;
         const result = original?.apply(this, arguments);
         const provider = currentProvider(node);
+        if (
+            previousProvider !== provider
+            && (previousProvider === PROVIDER_LM_STUDIO || previousProvider === PROVIDER_STRATA)
+            && (provider === PROVIDER_LM_STUDIO || provider === PROVIDER_STRATA)
+        ) {
+            node.__denoSharedProviderModels = {
+                ...(node.__denoSharedProviderModels || {}),
+                [previousProvider]: originalModelValueFromDisplay(sharedBefore),
+            };
+            const nextModelWidget = getWidget(node, "lm_studio_model");
+            const cachedNext = node.__denoSharedProviderModels[provider];
+            if (nextModelWidget) {
+                nextModelWidget.value = cachedNext || "";
+                if (cachedNext) preserveWidgetOption(nextModelWidget, cachedNext);
+            }
+        }
         setActiveProviderModelVisibility(node);
         if (PROVIDER_VALUES.includes(provider)) {
             setLocalLLMNodeState(node, {
@@ -5308,6 +5332,9 @@ function wrapProviderCallback(node) {
         addStopButton(node);
         addUnloadButton(node);
         refreshNode(node);
+        if (provider === PROVIDER_STRATA) {
+            refreshModels(node);
+        }
         return result;
     };
     providerWidget.__denoLocalLLMWrapped = true;

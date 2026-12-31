@@ -46,7 +46,7 @@ def test_saved_address_slots_do_not_select_a_server_or_change_cache_key(module, 
     _record_http_json(module, monkeypatch)
     node = module.DenoLocalLLMRefiner
     required = node.INPUT_TYPES()["required"]
-    assert required["provider"][0] == ["Ollama", "LM Studio"]
+    assert required["provider"][0] == ["Ollama", "LM Studio", "Strata"]
     assert required["custom_server_url"][1]["default"] == ""
     assert node.IS_CHANGED(provider="Ollama") == node.IS_CHANGED(
         provider="Ollama", custom_server_url="http://example.invalid", custom_model="old"
